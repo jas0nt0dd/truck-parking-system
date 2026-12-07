@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, apiErrorMessage } from "./api";
-import { AuthUser, clearTokens, getStoredUser, homeRouteForRole, setTokens } from "./auth";
+import { AuthUser, clearTokens, getStoredUser, homeRouteForUser, setTokens } from "./auth";
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -29,7 +29,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const { data } = await api.post("/auth/login", { mobile, password });
       setTokens(data.access_token, data.refresh_token, data.user);
       setUser(data.user);
-      router.replace(homeRouteForRole(data.user.role));
+      router.replace(homeRouteForUser(data.user));
     } catch (err) {
       throw new Error(apiErrorMessage(err, "Login failed. Check your mobile number and password."));
     }

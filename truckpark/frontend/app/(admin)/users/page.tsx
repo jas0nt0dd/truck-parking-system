@@ -12,6 +12,7 @@ import {
   resetUserPassword,
   deleteUser,
   ManagedUser,
+  type Tenant,
 } from "@/lib/admin";
 import { formatDateTime } from "@/lib/utils";
 import { apiErrorMessage } from "@/lib/api";
@@ -22,7 +23,7 @@ const EMPTY_FORM = { name: "", mobile: "", email: "", role: "gatekeeper" as cons
 export default function UsersPage() {
   const { user: currentUser } = useAuth();
   const [users,    setUsers]    = useState<ManagedUser[]>([]);
-  const [tenants,  setTenants]  = useState<Record<string, string>>({});
+  const [tenants,  setTenants]  = useState<Record<string, Pick<Tenant, "name" | "status">>>({});
   const [loading,  setLoading]  = useState(true);
   const [error,    setError]    = useState<string | null>(null);
   const columnCount = 6 + (currentUser?.is_root && !currentUser?.tenant_id ? 1 : 0);
@@ -33,6 +34,7 @@ export default function UsersPage() {
   const [resetPassword, setResetPassword] = useState("");
   const [resetPasswordConfirm, setResetPasswordConfirm] = useState("");
   const [resetLoading, setResetLoading] = useState(false);
+  const isPlatformAdmin = Boolean(currentUser?.is_root && !currentUser?.tenant_id);
 
   async function load() {
     setLoading(true);
@@ -48,9 +50,11 @@ export default function UsersPage() {
     async function loadTenants() {
       try {
         const tenantList = await fetchTenants();
-        setTenants(Object.fromEntries(tenantList.map((tenant) => [tenant.id, tenant.name])));
-      } catch {
-        setTenants({});
+        setTenants(Object.fromEntries(
+          tenantList.map((tenant) => [tenant.id, { name: tenant.name, status: tenant.status }])
+        ));
+      } catch (err) {
+        setError(apiErrorMessage(err, "Could not load tenant subscription statuses."));
       }
     }
 
@@ -83,6 +87,15 @@ export default function UsersPage() {
     } catch (err) {
       setError(apiErrorMessage(err));
     }
+  }
+
+  function accountStatusFor(user: ManagedUser) {
+    if (!user.is_active) return "User disabled";
+    if (!isPlatformAdmin || !user.tenant_id) return "Active";
+
+    const tenant = tenants[user.tenant_id];
+    if (!tenant) return "Subscription status unavailable";
+    return tenant.status === "active" ? "Active" : "Subscription disabled";
   }
 
   function handleResetPwd(u: ManagedUser) {
@@ -129,8 +142,13 @@ export default function UsersPage() {
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-yard-900">Users</h1>
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-yard-900">Users</h1>
+          <p className="mt-1 text-sm text-yard-500">
+            User controls affect one person; disabling a subscription blocks everyone in that parking account.
+          </p>
+        </div>
         <Button onClick={() => setShowForm(true)} size="sm"><Plus size={16} /> Add User</Button>
       </div>
 
@@ -206,7 +224,7 @@ export default function UsersPage() {
               )}
               <th className="px-4 py-3 text-left">Mobile</th>
               <th className="px-4 py-3 text-left">Role</th>
-              <th className="px-4 py-3 text-left">Status</th>
+              <th className="px-4 py-3 text-left">Account Access</th>
               <th className="px-4 py-3 text-left">Created</th>
               <th className="px-4 py-3 text-left">Actions</th>
             </tr>
@@ -223,41 +241,46 @@ export default function UsersPage() {
             ) : users.length === 0 ? (
               <tr><td colSpan={columnCount} className="py-10 text-center text-yard-500">No users yet.</td></tr>
             ) : (
-              users.map((u) => (
-                <tr key={u.id} className="border-b border-yard-50 hover:bg-yard-50">
-                  <td className="px-4 py-3 font-medium text-yard-900">
-                    {u.name} {u.is_root && <span className="ml-1 text-xs text-signal">(Root)</span>}
-                  </td>
-                  {currentUser?.is_root && !currentUser?.tenant_id && (
-                    <td className="px-4 py-3 text-yard-700">
-                      {u.tenant_id ? tenants[u.tenant_id] ?? u.tenant_id : "Platform"}
+              users.map((u) => {
+                const accountStatus = accountStatusFor(u);
+                return (
+                  <tr key={u.id} className="border-b border-yard-50 hover:bg-yard-50">
+                    <td className="px-4 py-3 font-medium text-yard-900">
+                      {u.name} {u.is_root && <span className="ml-1 text-xs text-signal">(Root)</span>}
                     </td>
-                  )}
-                  <td className="px-4 py-3 text-yard-700">{u.mobile}</td>
-                  <td className="px-4 py-3 capitalize text-yard-700">{u.role}</td>
-                  <td className="px-4 py-3">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${u.is_active ? "bg-ok-light text-ok" : "bg-yard-100 text-yard-500"}`}>
-                      {u.is_active ? "Active" : "Disabled"}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-yard-500">{formatDateTime(u.created_at)}</td>
-                  <td className="px-4 py-3">
-                    {u.id !== currentUser?.id && (
-                      <div className="flex gap-2">
-                        <button onClick={() => toggleStatus(u)} title={u.is_active ? "Disable" : "Enable"} className="rounded p-1.5 text-yard-500 hover:bg-yard-100">
-                          {u.is_active ? <ToggleRight size={16} className="text-ok" /> : <ToggleLeft size={16} />}
-                        </button>
-                        <button onClick={() => handleResetPwd(u)} title="Reset password" className="rounded p-1.5 text-yard-500 hover:bg-yard-100">
-                          <KeyRound size={15} />
-                        </button>
+                    {isPlatformAdmin && (
+                      <td className="px-4 py-3 text-yard-700">
+                        {u.tenant_id ? tenants[u.tenant_id]?.name ?? u.tenant_id : "Platform"}
+                      </td>
+                    )}
+                    <td className="px-4 py-3 text-yard-700">{u.mobile}</td>
+                    <td className="px-4 py-3 capitalize text-yard-700">{u.role}</td>
+                    <td className="px-4 py-3">
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                        accountStatus === "Active" ? "bg-ok-light text-ok" : "bg-yard-100 text-yard-500"
+                      }`}>
+                        {accountStatus}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-yard-500">{formatDateTime(u.created_at)}</td>
+                    <td className="px-4 py-3">
+                      {u.id !== currentUser?.id && (
+                        <div className="flex gap-2">
+                          <button onClick={() => toggleStatus(u)} title={u.is_active ? "Disable user" : "Enable user"} className="rounded p-1.5 text-yard-500 hover:bg-yard-100">
+                            {u.is_active ? <ToggleRight size={16} className="text-ok" /> : <ToggleLeft size={16} />}
+                          </button>
+                          <button onClick={() => handleResetPwd(u)} title="Reset password" className="rounded p-1.5 text-yard-500 hover:bg-yard-100">
+                            <KeyRound size={15} />
+                          </button>
                           <button onClick={() => handleDelete(u)} title="Delete user" className="rounded p-1.5 text-red-600 hover:bg-red-50">
                             Delete
                           </button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>

@@ -153,6 +153,11 @@ export async function fetchTenants(): Promise<Tenant[]> {
   return data;
 }
 
+export async function setTenantStatus(id: string, isActive: boolean): Promise<Tenant> {
+  const { data } = await api.patch(`/platform/tenants/${id}/status`, { is_active: isActive });
+  return data;
+}
+
 export async function approveSubscriptionRequest(
   id: string,
   payload: { admin_notes?: string; plan_name?: string; subscription_expires_at?: string }

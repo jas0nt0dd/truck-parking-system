@@ -87,6 +87,10 @@ class TenantOut(BaseModel):
     created_at: datetime
 
 
+class TenantStatusUpdate(BaseModel):
+    is_active: bool
+
+
 class SubscriptionApprovalOut(BaseModel):
     request: SubscriptionRequestOut
     tenant: TenantOut

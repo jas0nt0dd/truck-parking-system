@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user, tenant_is_active
 from app.core.security import (
     JWTError,
     create_access_token,
@@ -28,6 +28,8 @@ async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid mobile or password")
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled")
+    if not await tenant_is_active(db, user.tenant_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Subscription is disabled")
 
     access_token = create_access_token(user.id, user.role.value)
     refresh_token = create_refresh_token(user.id, user.role.value)
@@ -51,7 +53,7 @@ async def refresh(payload: RefreshRequest, db: AsyncSession = Depends(get_db)):
 
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or not await tenant_is_active(db, user.tenant_id):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
 
     access_token = create_access_token(user.id, user.role.value)

@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/AuthContext";
-import type { Role } from "@/lib/auth";
+import { homeRouteForUser, type Role } from "@/lib/auth";
 
 export function AuthGuard({
   allow,
@@ -22,7 +22,7 @@ export function AuthGuard({
       return;
     }
     if (!allow.includes(user.role)) {
-      router.replace(user.role === "admin" ? "/dashboard" : "/entry");
+      router.replace(homeRouteForUser(user));
     }
   }, [loading, user, allow, router]);
 

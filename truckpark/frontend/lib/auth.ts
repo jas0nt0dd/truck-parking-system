@@ -60,6 +60,7 @@ export function isAuthenticated(): boolean {
   return !!getAccessToken();
 }
 
-export function homeRouteForRole(role: Role): string {
-  return role === "admin" ? "/dashboard" : "/entry";
+export function homeRouteForUser(user: Pick<AuthUser, "role" | "is_root" | "tenant_id">): string {
+  if (user.role === "gatekeeper") return "/entry";
+  return user.is_root && !user.tenant_id ? "/subscriptions" : "/dashboard";
 }

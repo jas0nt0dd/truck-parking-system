@@ -27,6 +27,7 @@ from app.schemas.subscriptions import (
     SubscriptionRequestDecision,
     SubscriptionRequestOut,
     TenantOut,
+    TenantStatusUpdate,
 )
 
 router = APIRouter(tags=["subscriptions"])
@@ -108,6 +109,24 @@ async def list_tenants(
 ):
     result = await db.execute(select(Tenant).order_by(Tenant.created_at.desc()))
     return result.scalars().all()
+
+
+@router.patch("/platform/tenants/{tenant_id}/status", response_model=TenantOut)
+async def update_tenant_status(
+    tenant_id: uuid.UUID,
+    payload: TenantStatusUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_platform_admin),
+):
+    result = await db.execute(select(Tenant).where(Tenant.id == tenant_id))
+    tenant = result.scalar_one_or_none()
+    if tenant is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
+
+    tenant.status = TenantStatus.active if payload.is_active else TenantStatus.suspended
+    await db.flush()
+    await db.refresh(tenant)
+    return tenant
 
 
 @router.post(

@@ -38,10 +38,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <div className="flex min-h-screen bg-yard-50">
+    <div className="flex h-screen overflow-hidden bg-yard-50">
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-20 w-64 transform bg-yard-900 text-white transition-transform md:static md:translate-x-0",
+          "fixed inset-y-0 left-0 z-20 flex h-screen w-64 flex-col transform bg-yard-900 text-white transition-transform md:translate-x-0",
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         )}
       >
@@ -68,7 +68,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
-        <div className="absolute bottom-0 left-0 right-0 border-t border-yard-800 px-5 py-4">
+        <div className="mt-auto border-t border-yard-800 px-5 py-4">
           <p className="text-sm font-medium">{user?.name}</p>
           <p className="text-xs text-yard-100/60">{user?.is_root ? "Root Admin" : "Admin"}</p>
           <button
@@ -87,7 +87,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         />
       )}
 
-      <div className="flex-1">
+      <div className="flex h-screen min-w-0 flex-1 flex-col md:ml-64">
         <header className="flex items-center justify-between border-b border-yard-100 bg-white px-4 py-3 md:hidden">
           <button onClick={() => setMobileOpen(true)} aria-label="Open menu">
             <Menu size={22} />
@@ -95,7 +95,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <p className="text-sm font-semibold">TruckPark Admin</p>
           <div className="w-6" />
         </header>
-        <main className="p-4 md:p-8">{children}</main>
+        <main className="min-h-0 flex-1 overflow-y-auto p-4 md:p-8">{children}</main>
       </div>
     </div>
   );

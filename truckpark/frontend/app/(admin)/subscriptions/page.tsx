@@ -7,6 +7,7 @@ import {
   fetchSubscriptionRequests,
   fetchTenants,
   rejectSubscriptionRequest,
+  setTenantStatus,
   SubscriptionRequest,
   Tenant,
 } from "@/lib/admin";
@@ -28,6 +29,7 @@ export default function SubscriptionsPage() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<string | null>(null);
+  const [tenantActionId, setTenantActionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [approval, setApproval] = useState<ApprovalResult>(null);
 
@@ -88,7 +90,31 @@ export default function SubscriptionsPage() {
     }
   }
 
+  async function toggleTenantStatus(tenant: Tenant) {
+    const isActive = tenant.status === "active";
+    if (
+      isActive &&
+      !window.confirm(
+        `Disable the subscription for ${tenant.name}? All users in this account will lose access until it is enabled again.`
+      )
+    ) {
+      return;
+    }
+
+    setTenantActionId(tenant.id);
+    setError(null);
+    try {
+      const updated = await setTenantStatus(tenant.id, !isActive);
+      setTenants((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+    } catch (err) {
+      setError(apiErrorMessage(err, "Could not update subscription access"));
+    } finally {
+      setTenantActionId(null);
+    }
+  }
+
   const pending = requests.filter((request) => request.status === "pending");
+  const enabledTenants = tenants.filter((tenant) => tenant.status === "active").length;
 
   return (
     <div>
@@ -125,79 +151,160 @@ export default function SubscriptionsPage() {
           <p className="text-xs text-yard-500">Tenants Created</p>
         </div>
         <div className="card p-4">
-          <p className="text-2xl font-bold text-yard-900">
-            {tenants.filter((tenant) => tenant.subscription_status === "active").length}
-          </p>
-          <p className="text-xs text-yard-500">Active Subscriptions</p>
+          <p className="text-2xl font-bold text-yard-900">{enabledTenants}</p>
+          <p className="text-xs text-yard-500">Enabled Accounts</p>
         </div>
       </div>
 
-      <div className="grid gap-4">
-        {loading ? (
-          <div className="card p-6 text-sm text-yard-500">Loading subscription requests...</div>
-        ) : requests.length === 0 ? (
-          <div className="card p-6 text-sm text-yard-500">No subscription requests yet.</div>
-        ) : (
-          requests.map((request) => (
-            <div key={request.id} className="card p-4">
-              <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                <div>
-                  <div className="mb-2 flex items-center gap-2">
-                    <h2 className="text-base font-semibold text-yard-900">{request.parking_name}</h2>
-                    <Badge status={request.status as any}>{request.status}</Badge>
+      <section className="mb-8">
+        <div className="mb-3">
+          <h2 className="text-lg font-semibold text-yard-900">Subscription Accounts</h2>
+          <p className="text-sm text-yard-500">
+            Disabling an account blocks its owner and all gatekeepers without changing their individual account settings.
+          </p>
+        </div>
+        <div className="card overflow-x-auto">
+          <table className="w-full min-w-[760px] text-sm">
+            <thead>
+              <tr className="border-b border-yard-100 text-left text-xs font-semibold uppercase tracking-wide text-yard-500">
+                <th className="px-4 py-3">Parking Account</th>
+                <th className="px-4 py-3">Owner</th>
+                <th className="px-4 py-3">Plan</th>
+                <th className="px-4 py-3">Access</th>
+                <th className="px-4 py-3">Created</th>
+                <th className="px-4 py-3">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-6 text-yard-500">Loading subscription accounts...</td>
+                </tr>
+              ) : tenants.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-6 text-yard-500">No subscription accounts yet.</td>
+                </tr>
+              ) : (
+                tenants.map((tenant) => {
+                  const accessLabel = tenant.status === "active"
+                    ? "Enabled"
+                    : tenant.status === "suspended"
+                      ? "Disabled"
+                      : tenant.status;
+
+                  return (
+                    <tr key={tenant.id} className="border-b border-yard-50 last:border-0">
+                      <td className="px-4 py-3">
+                        <p className="font-medium text-yard-900">{tenant.name}</p>
+                        <p className="text-xs text-yard-500">{tenant.parking_location || tenant.slug}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="text-yard-800">{tenant.owner_name}</p>
+                        <p className="text-xs text-yard-500">{tenant.owner_mobile}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="text-yard-800">{tenant.plan_name}</p>
+                        <Badge status={tenant.subscription_status}>{tenant.subscription_status.replace("_", " ")}</Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                          tenant.status === "active" ? "bg-ok-light text-ok" : "bg-yard-100 text-yard-500"
+                        }`}>
+                          {accessLabel}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-yard-500">{formatDateTime(tenant.created_at)}</td>
+                      <td className="px-4 py-3">
+                        {(tenant.status === "active" || tenant.status === "suspended") && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={tenant.status === "active" ? "danger" : "secondary"}
+                            loading={tenantActionId === tenant.id}
+                            onClick={() => toggleTenantStatus(tenant)}
+                          >
+                            {tenant.status === "active" ? "Disable subscription" : "Enable subscription"}
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-lg font-semibold text-yard-900">Subscription Requests</h2>
+        <div className="grid gap-4">
+          {loading ? (
+            <div className="card p-6 text-sm text-yard-500">Loading subscription requests...</div>
+          ) : requests.length === 0 ? (
+            <div className="card p-6 text-sm text-yard-500">No subscription requests yet.</div>
+          ) : (
+            requests.map((request) => (
+              <div key={request.id} className="card p-4">
+                <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                  <div>
+                    <div className="mb-2 flex items-center gap-2">
+                      <h2 className="text-base font-semibold text-yard-900">{request.parking_name}</h2>
+                      <Badge status={request.status as any}>{request.status}</Badge>
+                    </div>
+                    <p className="text-sm text-yard-700">
+                      {request.owner_name} / {request.owner_mobile}
+                      {request.owner_email ? ` / ${request.owner_email}` : ""}
+                    </p>
+                    <p className="mt-1 text-sm text-yard-500">
+                      {request.parking_location || "No location provided"} /{" "}
+                      {request.expected_trucks_per_day ?? "-"} trucks/day
+                    </p>
+                    <p className="mt-1 text-xs text-yard-400">Requested {formatDateTime(request.requested_at)}</p>
+                    {request.message && <p className="mt-3 text-sm text-yard-700">{request.message}</p>}
+                    {request.admin_notes && (
+                      <p className="mt-3 rounded bg-yard-50 px-3 py-2 text-sm text-yard-600">{request.admin_notes}</p>
+                    )}
                   </div>
-                  <p className="text-sm text-yard-700">
-                    {request.owner_name} / {request.owner_mobile}
-                    {request.owner_email ? ` / ${request.owner_email}` : ""}
-                  </p>
-                  <p className="mt-1 text-sm text-yard-500">
-                    {request.parking_location || "No location provided"} /{" "}
-                    {request.expected_trucks_per_day ?? "-"} trucks/day
-                  </p>
-                  <p className="mt-1 text-xs text-yard-400">Requested {formatDateTime(request.requested_at)}</p>
-                  {request.message && <p className="mt-3 text-sm text-yard-700">{request.message}</p>}
-                  {request.admin_notes && (
-                    <p className="mt-3 rounded bg-yard-50 px-3 py-2 text-sm text-yard-600">{request.admin_notes}</p>
+
+                  {request.status === "pending" && (
+                    <div className="w-full space-y-2 md:w-80">
+                      <Textarea
+                        placeholder="Admin notes"
+                        value={notes[request.id] || ""}
+                        onChange={(event) =>
+                          setNotes((current) => ({ ...current, [request.id]: event.target.value }))
+                        }
+                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => approve(request)}
+                          loading={actionId === request.id}
+                        >
+                          <Check size={15} />
+                          Approve
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="danger"
+                          size="sm"
+                          onClick={() => reject(request)}
+                          loading={actionId === request.id}
+                        >
+                          <X size={15} />
+                          Reject
+                        </Button>
+                      </div>
+                    </div>
                   )}
                 </div>
-
-                {request.status === "pending" && (
-                  <div className="w-full space-y-2 md:w-80">
-                    <Textarea
-                      placeholder="Admin notes"
-                      value={notes[request.id] || ""}
-                      onChange={(event) =>
-                        setNotes((current) => ({ ...current, [request.id]: event.target.value }))
-                      }
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => approve(request)}
-                        loading={actionId === request.id}
-                      >
-                        <Check size={15} />
-                        Approve
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="danger"
-                        size="sm"
-                        onClick={() => reject(request)}
-                        loading={actionId === request.id}
-                      >
-                        <X size={15} />
-                        Reject
-                      </Button>
-                    </div>
-                  </div>
-                )}
               </div>
-            </div>
-          ))
-        )}
-      </div>
+            ))
+          )}
+        </div>
+      </section>
     </div>
   );
 }

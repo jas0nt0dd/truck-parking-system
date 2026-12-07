@@ -16,9 +16,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import JWTError, decode_token
 from app.db.session import get_db
+from app.models.tenant import Tenant, TenantStatus
 from app.models.user import User, UserRole
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
+
+
+async def tenant_is_active(db: AsyncSession, tenant_id: Optional[uuid.UUID]) -> bool:
+    if tenant_id is None:
+        return True
+
+    result = await db.execute(select(Tenant.status).where(Tenant.id == tenant_id))
+    return result.scalar_one_or_none() == TenantStatus.active
 
 
 async def get_current_user(
@@ -44,7 +53,7 @@ async def get_current_user(
 
     result = await db.execute(select(User).where(User.id == uuid.UUID(user_id)))
     user = result.scalar_one_or_none()
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or not await tenant_is_active(db, user.tenant_id):
         raise credentials_exception
     return user
 
