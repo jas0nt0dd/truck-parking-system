@@ -52,9 +52,9 @@ export function TruckExitDetails({
     setSubmitting(true);
     setError(null);
     try {
-      await exitSession(sessionItem.id, paymentMode);
+      const result = await exitSession(sessionItem.id, paymentMode);
+      setExitData(result);
       setDone(true);
-      setTimeout(onComplete, 2000);
     } catch (err) {
       setError(apiErrorMessage(err, "Could not mark as paid"));
     } finally {
@@ -67,9 +67,9 @@ export function TruckExitDetails({
     setError(null);
     try {
       if (!done) {
-        await exitPendingSession(sessionItem.id);
+        const result = await exitPendingSession(sessionItem.id);
+        setExitData(result);
         setDone(true);
-        setTimeout(onComplete, 2000);
       }
       await sendBillLink(sessionItem.id);
     } catch (err) {
@@ -83,9 +83,9 @@ export function TruckExitDetails({
     setSubmitting(true);
     setError(null);
     try {
-      await exitPendingSession(sessionItem.id);
+      const result = await exitPendingSession(sessionItem.id);
+      setExitData(result);
       setDone(true);
-      setTimeout(onComplete, 2000);
     } catch (err) {
       setError(apiErrorMessage(err, "Could not exit as pending"));
     } finally {
@@ -98,9 +98,9 @@ export function TruckExitDetails({
     setError(null);
     try {
       if (!done) {
-        await exitPendingSession(sessionItem.id);
+        const result = await exitPendingSession(sessionItem.id);
+        setExitData(result);
         setDone(true);
-        setTimeout(onComplete, 2000);
       }
       const blob = await downloadBillPdf(sessionItem.id);
       const url = window.URL.createObjectURL(blob);
@@ -118,14 +118,103 @@ export function TruckExitDetails({
     }
   }
 
-  if (done) {
+  if (done && exitData) {
+    const payment = exitData.session.payment;
+    const paymentStatus = payment?.payment_status ?? (paymentMode ? "paid" : "pending");
+    const receiptAmount = payment?.amount ?? exitData.amount_due;
+
     return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center rounded-lg bg-ok-light text-ok">
-        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-ok text-white">
-          <Check size={40} strokeWidth={3} />
+      <div className="mx-auto max-w-md">
+        <div className="flex flex-col items-center rounded-lg bg-ok-light p-5 text-ok">
+          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-ok text-white">
+            <Check size={40} strokeWidth={3} />
+          </div>
+          <p className="mt-4 text-xl font-bold">Exit Complete</p>
+          <p className="text-sm text-ok/80">{sessionItem.truck_number} has left the yard</p>
+          {error && <p className="mt-3 rounded bg-warn-light px-3 py-2 text-sm text-warn">{error}</p>}
+          <div className="mt-4 flex w-full gap-2">
+            <Button className="flex-1" onClick={() => window.print()}>Print Receipt</Button>
+            <Button className="flex-1" variant="secondary" onClick={onComplete}>Done</Button>
+          </div>
         </div>
-        <p className="mt-4 text-xl font-bold">Exit Complete</p>
-        <p className="text-sm text-ok/80">{sessionItem.truck_number} has left the yard</p>
+
+        <section className="truckpark-print-receipt mt-5 rounded-lg border border-yard-200 bg-white p-4 text-sm text-black">
+          <header className="text-center">
+            <p className="text-lg font-bold">TRUCK PARKING</p>
+            <p className="font-semibold">{paymentStatus === "paid" ? "PAYMENT RECEIPT" : "PARKING BILL"}</p>
+            <p>Session: {exitData.session.id.slice(0, 8).toUpperCase()}</p>
+          </header>
+
+          <hr className="my-2 border-dashed border-black" />
+
+          <div className="space-y-1">
+            <p><span className="font-semibold">Truck:</span> {exitData.session.truck.truck_number}</p>
+            <p><span className="font-semibold">Driver:</span> {exitData.session.truck.driver_name || "—"}</p>
+            <p><span className="font-semibold">Mobile:</span> {exitData.session.truck.driver_mobile}</p>
+            <p><span className="font-semibold">Entry:</span> {formatDateTime(exitData.session.entry_time)}</p>
+            <p><span className="font-semibold">Exit:</span> {formatDateTime(exitData.session.exit_time)}</p>
+            <p><span className="font-semibold">Duration:</span> {formatDuration(exitData.duration_hours)}</p>
+          </div>
+
+          <hr className="my-2 border-dashed border-black" />
+
+          <p className="font-semibold">PARKING CHARGES</p>
+          <ul className="mt-1 space-y-1">
+            {exitData.billing_breakdown.map((item, index) => (
+              <li key={`${item.rule_name}-${index}`} className="flex justify-between gap-2">
+                <span>{item.rule_name}{item.days ? ` (${item.days} day${item.days === 1 ? "" : "s"})` : ""}</span>
+                <span>{formatCurrency(item.amount)}</span>
+              </li>
+            ))}
+          </ul>
+
+          <hr className="my-2 border-dashed border-black" />
+
+          <div className="flex justify-between gap-2 text-base font-bold">
+            <span>{paymentStatus === "paid" ? "TOTAL PAID" : "AMOUNT DUE"}</span>
+            <span>{formatCurrency(receiptAmount)}</span>
+          </div>
+          <p className="mt-1"><span className="font-semibold">Payment mode:</span> {payment?.payment_mode?.toUpperCase() ?? paymentMode?.toUpperCase() ?? "—"}</p>
+          <p><span className="font-semibold">Status:</span> {paymentStatus.toUpperCase()}</p>
+
+          <hr className="my-2 border-dashed border-black" />
+
+          <footer className="text-center">
+            <p>Thank you</p>
+            <p>Please keep this receipt for your records.</p>
+          </footer>
+        </section>
+
+        <style jsx global>{`
+          @page {
+            size: 80mm auto;
+            margin: 2mm;
+          }
+
+          @media print {
+            body * {
+              visibility: hidden !important;
+            }
+
+            .truckpark-print-receipt,
+            .truckpark-print-receipt * {
+              visibility: visible !important;
+            }
+
+            .truckpark-print-receipt {
+              position: absolute;
+              left: 0;
+              top: 0;
+              width: 72mm;
+              margin: 0 !important;
+              border: 0 !important;
+              padding: 0 !important;
+              font-family: "Courier New", monospace;
+              font-size: 10pt;
+              line-height: 1.35;
+            }
+          }
+        `}</style>
       </div>
     );
   }

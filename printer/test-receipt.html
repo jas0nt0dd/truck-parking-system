@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Truck Parking Printer Test</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 24px;
+        color: #111;
+        font-family: Arial, sans-serif;
+      }
+
+      .screen-controls {
+        margin: 0 auto 16px;
+        max-width: 420px;
+      }
+
+      button {
+        border: 0;
+        border-radius: 6px;
+        background: #153e35;
+        color: #fff;
+        cursor: pointer;
+        font-size: 16px;
+        font-weight: 700;
+        padding: 12px 18px;
+      }
+
+      .receipt {
+        width: 72mm;
+        margin: 0 auto;
+        font: 10pt/1.35 "Courier New", monospace;
+      }
+
+      .center {
+        text-align: center;
+      }
+
+      .bold {
+        font-weight: 700;
+      }
+
+      .large {
+        font-size: 14pt;
+      }
+
+      .row {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .rule {
+        border: 0;
+        border-top: 1px dashed #111;
+        margin: 8px 0;
+      }
+
+      .total {
+        font-size: 12pt;
+        font-weight: 700;
+      }
+
+      @page {
+        size: 80mm auto;
+        margin: 2mm;
+      }
+
+      @media print {
+        body {
+          margin: 0;
+        }
+
+        .screen-controls {
+          display: none;
+        }
+
+        .receipt {
+          width: 72mm;
+          margin: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="screen-controls">
+      <h1>Truck Parking Printer Test</h1>
+      <p>This sample is for printer testing only. It does not create or record a real parking session or payment.</p>
+      <button id="print-button" type="button">Print test receipt</button>
+    </div>
+
+    <main class="receipt" aria-label="Sample truck parking receipt">
+      <header class="center">
+        <div class="bold large">TRUCK PARKING</div>
+        <div>PRINTER TEST - NOT A BILL</div>
+        <div>Receipt: <span id="receipt-number"></span></div>
+      </header>
+
+      <hr class="rule">
+
+      <div class="row"><span>Truck</span><span id="truck-number"></span></div>
+      <div class="row"><span>Driver</span><span id="driver-name"></span></div>
+      <div class="row"><span>Mobile</span><span id="driver-mobile"></span></div>
+      <div class="row"><span>Entry</span><span id="entry-time"></span></div>
+      <div class="row"><span>Exit</span><span id="exit-time"></span></div>
+      <div class="row"><span>Duration</span><span id="duration"></span></div>
+
+      <hr class="rule">
+
+      <div class="bold">PARKING CHARGES</div>
+      <div class="row"><span>Test parking fee</span><span id="charge"></span></div>
+      <hr class="rule">
+      <div class="row total"><span>TEST TOTAL</span><span id="total"></span></div>
+      <div class="row"><span>Payment mode</span><span id="payment-mode"></span></div>
+      <div class="row"><span>Status</span><span id="payment-status"></span></div>
+
+      <hr class="rule">
+
+      <footer class="center">
+        <div>Keep this test receipt for checking print quality.</div>
+        <div>Thank you</div>
+      </footer>
+    </main>
+
+    <script>
+      const printedAt = new Date();
+      const enteredAt = new Date(printedAt.getTime() - 3 * 60 * 60 * 1000);
+      const formatTime = (date) => date.toLocaleString("en-IN");
+
+      const testReceipt = {
+        receiptNumber: `TEST-${printedAt.toISOString().replace(/[-:.TZ]/g, "").slice(0, 14)}`,
+        truckNumber: "MH 12 AB 1234",
+        driverName: "Printer Test",
+        driverMobile: "0000000000",
+        entryTime: formatTime(enteredAt),
+        exitTime: formatTime(printedAt),
+        duration: "3 hours",
+        charge: "INR 150.00",
+        total: "INR 150.00",
+        paymentMode: "CASH (TEST)",
+        paymentStatus: "TEST ONLY"
+      };
+
+      function renderReceipt(receipt) {
+        const fields = {
+          "receipt-number": receipt.receiptNumber,
+          "truck-number": receipt.truckNumber,
+          "driver-name": receipt.driverName,
+          "driver-mobile": receipt.driverMobile,
+          "entry-time": receipt.entryTime,
+          "exit-time": receipt.exitTime,
+          duration: receipt.duration,
+          charge: receipt.charge,
+          total: receipt.total,
+          "payment-mode": receipt.paymentMode,
+          "payment-status": receipt.paymentStatus
+        };
+
+        for (const [id, value] of Object.entries(fields)) {
+          document.getElementById(id).textContent = value;
+        }
+      }
+
+      renderReceipt(testReceipt);
+      document.getElementById("print-button").addEventListener("click", () => window.print());
+    </script>
+  </body>
+</html>
