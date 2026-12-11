@@ -1,6 +1,6 @@
 # Truck Parking receipt printing
 
-## Standalone printer test
+## Standalone desktop printer test
 
 Open `test-receipt.html` in a browser and click **Print test receipt**. Choose
 the **PSF-307** printer and its 80 mm paper setting. The sample is not a real
@@ -10,20 +10,21 @@ parking session or payment.
 
 On the gatekeeper's **Truck Exit** screen, select a truck and complete its exit
 with **Collect Payment & Exit** or **Exit as Pending**. The success screen shows
-the session's actual parking and payment details. Click **Print Receipt**, then
-select **PSF-307** in the browser's print dialog.
+the session's actual parking and payment details.
 
-Printing happens on the gatekeeper's computer through the installed Windows
-printer driver. It does not send print jobs from the backend server.
+### Android direct USB
 
-## Test from Android
+Connect the printer's USB cable to the Android phone using a USB OTG/host
+adapter. Keep the printer powered by its own power supply. Open the hosted app
+in Chrome over HTTPS, complete a test exit, and tap **Print Receipt**. The first
+print may prompt you to select and authorize the USB printer; later prints use
+the authorized device.
 
-Pair the printer with the Android device and install/enable the Android printer
-service or app recommended by the printer vendor. In Truck Parking, complete a
-test exit and tap **Print Receipt**; Android should show its print dialog, where
-you can select the printer service and Bluetooth printer.
+The app sends ESC/POS receipt bytes directly to a USB bulk-output interface.
+This requires Android USB host/OTG support and a Chrome browser that exposes
+WebUSB. Bluetooth printing is not used by this path. If USB printing is
+unavailable, try the hosted site in Chrome and check the OTG adapter, Android
+USB permission prompt, and printer USB mode.
 
-The web app uses the Android system print dialog; it does not open an arbitrary
-Bluetooth app or send raw Bluetooth commands. If the printer service does not
-appear in Android's print dialog, ask the vendor which Android print service is
-compatible or whether their app provides a supported share/print integration.
+On desktop, **Print Receipt** continues to use the browser's print dialog and
+the installed printer driver.

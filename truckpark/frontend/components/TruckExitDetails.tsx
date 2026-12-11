@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { downloadBillPdf, exitPendingSession, exitSession, previewExit, sendBillLink, ExitResponse, SessionSearchItem } from "@/lib/sessions";
 import { formatCurrency, formatDateTime, formatDuration, cn } from "@/lib/utils";
 import { apiErrorMessage } from "@/lib/api";
+import { printEscPosReceipt, WebUsb } from "@/lib/escpos";
 
 const PAYMENT_MODES = [
   { value: "cash" as const, label: "Cash", icon: Banknote },
@@ -28,6 +29,8 @@ export function TruckExitDetails({
   const [submitting, setSubmitting] = useState(false);
   const [sendingLink, setSendingLink] = useState(false);
   const [downloadingBill, setDownloadingBill] = useState(false);
+  const [printingReceipt, setPrintingReceipt] = useState(false);
+  const [printStatus, setPrintStatus] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
   useEffect(() => {
@@ -118,6 +121,32 @@ export function TruckExitDetails({
     }
   }
 
+  async function handlePrintReceipt() {
+    if (!exitData) return;
+    const usb = (navigator as Navigator & { usb?: WebUsb }).usb;
+    if (!usb) {
+      if (/Android/i.test(navigator.userAgent)) {
+        setError("USB printing is not available in this browser. Open Truck Parking in Chrome over HTTPS and connect the printer with a USB OTG adapter.");
+        return;
+      }
+      window.print();
+      return;
+    }
+
+    setPrintingReceipt(true);
+    setError(null);
+    setPrintStatus(null);
+    try {
+      await printEscPosReceipt(usb, exitData);
+      setPrintStatus("Receipt data sent to the printer. Check the paper output.");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setError(message);
+    } finally {
+      setPrintingReceipt(false);
+    }
+  }
+
   if (done && exitData) {
     const payment = exitData.session.payment;
     const paymentStatus = payment?.payment_status ?? (paymentMode ? "paid" : "pending");
@@ -132,8 +161,9 @@ export function TruckExitDetails({
           <p className="mt-4 text-xl font-bold">Exit Complete</p>
           <p className="text-sm text-ok/80">{sessionItem.truck_number} has left the yard</p>
           {error && <p className="mt-3 rounded bg-warn-light px-3 py-2 text-sm text-warn">{error}</p>}
+          {printStatus && <p className="mt-3 rounded bg-white px-3 py-2 text-sm text-ok">{printStatus}</p>}
           <div className="mt-4 flex w-full gap-2">
-            <Button className="flex-1" onClick={() => window.print()}>Print Receipt</Button>
+            <Button className="flex-1" loading={printingReceipt} onClick={handlePrintReceipt}>Print Receipt</Button>
             <Button className="flex-1" variant="secondary" onClick={onComplete}>Done</Button>
           </div>
         </div>
